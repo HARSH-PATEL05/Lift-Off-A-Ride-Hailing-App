@@ -1,7 +1,13 @@
-from dotenv import load_dotenv
 import os
+from pathlib import Path
+from dotenv import load_dotenv
 
-load_dotenv()  # auto-discovers .env in the working directory
+# Try loading from CWD, then fallback to Backend/.env if DATABASE_URL is not set
+load_dotenv()
+if not os.getenv("DATABASE_URL"):
+    backend_env = Path(__file__).resolve().parent.parent.parent / ".env"
+    if backend_env.exists():
+        load_dotenv(dotenv_path=backend_env)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 

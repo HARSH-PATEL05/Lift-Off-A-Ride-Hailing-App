@@ -1,6 +1,6 @@
 from datetime import datetime
 from sqlalchemy import DateTime, Float, ForeignKey, Integer
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, backref
 from app.db.database import Base
 
 
@@ -84,5 +84,5 @@ class HostStat(Base):
 
     user = relationship(
         "User",
-        backref="host_stat",
+        backref=backref("host_stat", uselist=False),
     )

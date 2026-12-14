@@ -118,3 +118,25 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired authentication token",
         )
+
+
+async def get_optional_current_user(
+    authorization: str | None = Header(default=None),
+):
+    """
+    Optional authentication: returns the Supabase user if a valid Bearer token
+    is present, or None if the request is unauthenticated.
+    """
+    if authorization is None or not authorization.startswith("Bearer "):
+        return None
+
+    token = authorization.replace("Bearer ", "", 1).strip()
+    if not token:
+        return None
+
+    try:
+        response = supabase.auth.get_user(token)
+        return response.user
+    except Exception:
+        return None
+

@@ -2622,6 +2622,19 @@ class _RouteSelectionModuleState
           destination,
         );
 
+        for (int i = 0; i < alternatives.length; i++) {
+          final points = alternatives[i].points;
+
+          debugPrint('========== ROUTE ${i + 1} ==========');
+          debugPrint('Total points: ${points.length}');
+
+          for (int j = 0; j < points.length; j++) {
+          debugPrint(
+          'Point $j: latitude=${points[j].latitude}, '
+          'longitude=${points[j].longitude}',
+        );
+        }
+        }
         debugPrint(
           'LiftOff: RouteSelection received '
           '${alternatives.length} alternative route(s).',

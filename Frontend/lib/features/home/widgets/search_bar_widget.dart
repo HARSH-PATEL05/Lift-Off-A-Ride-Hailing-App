@@ -51,6 +51,8 @@ class SearchBarWidget extends StatefulWidget {
   final String? initialSource;
   final String? initialDestination;
   final List<SearchRouteStop> initialStops;
+  final LatLng? routeSource;
+  final LatLng? routeDestination;
   final bool isSearchingRoute;
 
   final ValueChanged<PlaceSuggestion>? onSourceSelected;
@@ -79,6 +81,8 @@ class SearchBarWidget extends StatefulWidget {
     this.initialSource,
     this.initialDestination,
     this.initialStops = const [],
+    this.routeSource,
+    this.routeDestination,
     this.isSearchingRoute = false,
     this.routeDistance,
     this.routeDuration,
@@ -128,12 +132,13 @@ class _SearchBarWidgetState extends State<SearchBarWidget>
   _StopEditor _stopAt(int index) => _stops[index];
 
   bool get _canSearchRoute {
-    final source = _sourceController.text.trim();
-    final destination = _destinationController.text.trim();
-    if ((_selectedSource == null && source.isEmpty) ||
-        (_selectedDestination == null && destination.isEmpty)) {
-      return false;
-    }
+    final hasSource = _selectedSource != null ||
+        _sourceController.text.trim().isNotEmpty ||
+        widget.routeSource != null;
+    final hasDestination = _selectedDestination != null ||
+        _destinationController.text.trim().isNotEmpty ||
+        widget.routeDestination != null;
+    if (!hasSource || !hasDestination) return false;
     for (final stop in _stops) {
       if (stop.controller.text.trim().isEmpty && stop.selectedPlace == null) {
         return false;
@@ -599,9 +604,20 @@ class _SearchBarWidgetState extends State<SearchBarWidget>
   }
 
   Future<LatLng?> _resolvePlace(String key, PlaceSuggestion? selected) async {
+    // If a map-pin coordinate was passed in from the parent, use it directly.
+    if (key == 'source' && widget.routeSource != null && selected == null && _sourceController.text.trim().isEmpty) {
+      return widget.routeSource;
+    }
+    if (key == 'destination' && widget.routeDestination != null && selected == null && _destinationController.text.trim().isEmpty) {
+      return widget.routeDestination;
+    }
     if (selected != null) {
       return GooglePlacesService.instance.getPlaceLocation(selected.placeId);
     }
+    // For map-selected locations the text field shows a placeholder; the real
+    // coordinate is in widget.routeSource / routeDestination.
+    if (key == 'source' && widget.routeSource != null) return widget.routeSource;
+    if (key == 'destination' && widget.routeDestination != null) return widget.routeDestination;
     final text = _controllerFor(key).text.trim();
     if (text.isEmpty) return null;
     final suggestions = await GooglePlacesService.instance.autocomplete(text);
@@ -621,7 +637,16 @@ class _SearchBarWidgetState extends State<SearchBarWidget>
     try {
       final source = await _resolvePlace('source', _selectedSource);
       final destination = await _resolvePlace('destination', _selectedDestination);
-      if (source == null || destination == null) return;
+      if (source == null || destination == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please select valid pickup and destination locations.'),
+            ),
+          );
+        }
+        return;
+      }
 
       final stops = <SearchRouteStop>[];
       for (var i = 0; i < _stops.length; i++) {

@@ -16,21 +16,27 @@ class ApiClient {
   final http.Client _httpClient = http.Client();
 
   /// Get the current Supabase JWT access token.
-  /// Throws [UnauthorizedException] if no active session.
-  String _getAccessToken() {
+  /// Throws [UnauthorizedException] if [required] is true and there is no active session.
+  String? _getAccessToken({bool required = true}) {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) {
-      throw const UnauthorizedException();
+      if (required) {
+        throw const UnauthorizedException();
+      }
+      return null;
     }
     return session.accessToken;
   }
 
   /// Build headers with JWT authorization.
-  Map<String, String> _buildHeaders({Map<String, String>? extra}) {
-    final token = _getAccessToken();
+  Map<String, String> _buildHeaders({
+    Map<String, String>? extra,
+    bool requireAuth = true,
+  }) {
+    final token = _getAccessToken(required: requireAuth);
     return {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
       if (extra != null) ...extra,
     };
   }
@@ -76,11 +82,12 @@ class ApiClient {
   Future<dynamic> get(
     String endpoint, {
     Map<String, String>? queryParams,
+    bool requireAuth = true,
   }) async {
     try {
       final response = await _httpClient.get(
         _buildUri(endpoint, queryParams: queryParams),
-        headers: _buildHeaders(),
+        headers: _buildHeaders(requireAuth: requireAuth),
       );
       return _handleResponse(response);
     } on SocketException {
@@ -91,44 +98,27 @@ class ApiClient {
   }
 
   /// POST request to FastAPI backend.
-  // Future<dynamic> post(
-  //   String endpoint, {
-  //   Map<String, dynamic>? body,
-  // }) async {
-  //   try {
-  //     final response = await _httpClient.post(
-  //       _buildUri(endpoint),
-  //       headers: _buildHeaders(),
-  //       body: body != null ? jsonEncode(body) : null,
-  //     );
-  //     return _handleResponse(response);
-  //   } on SocketException {
-  //     throw const NetworkException();
-  //   } on http.ClientException {
-  //     throw const NetworkException();
-  //   }
-  // }
   Future<dynamic> post(
-  String endpoint, {
-  Map<String, dynamic>? body,
-}) async {
-  try {
-    final uri = _buildUri(endpoint);
+    String endpoint, {
+    Map<String, dynamic>? body,
+    bool requireAuth = true,
+  }) async {
+    try {
+      final uri = _buildUri(endpoint);
 
-    debugPrint('');
-    debugPrint('========== HTTP POST REQUEST ==========');
-    debugPrint('URL: $uri');
-    debugPrint('Endpoint: $endpoint');
+      debugPrint('');
+      debugPrint('========== HTTP POST REQUEST ==========');
+      debugPrint('URL: $uri');
+      debugPrint('Endpoint: $endpoint');
 
-    final token = _getAccessToken();
-    debugPrint('JWT exists: ${token.isNotEmpty}');
-    debugPrint('JWT length: ${token.length}');
+      final token = _getAccessToken(required: requireAuth);
+      debugPrint('JWT exists: ${token != null && token.isNotEmpty}');
 
-    final response = await _httpClient.post(
-      uri,
-      headers: _buildHeaders(),
-      body: body != null ? jsonEncode(body) : null,
-    );
+      final response = await _httpClient.post(
+        uri,
+        headers: _buildHeaders(requireAuth: requireAuth),
+        body: body != null ? jsonEncode(body) : null,
+      );
 
     debugPrint('========== HTTP RESPONSE ==========');
     debugPrint('Status Code: ${response.statusCode}');

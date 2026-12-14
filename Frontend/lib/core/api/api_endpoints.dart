@@ -55,4 +55,11 @@ class ApiEndpoints {
   /// POST: Publish a new commute route.
   /// GET: List active rides.
   static const String rides = '/rides';
+
+  // ─── Community Rides ───
+  /// GET: Discover active community rides.
+  static const String communityRides = '/community-rides';
+
+  /// POST: Match community rides by route trajectory and corridor.
+  static const String communityRidesMatch = '/community-rides/match';
 }

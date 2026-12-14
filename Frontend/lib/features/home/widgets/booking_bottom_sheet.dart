@@ -106,6 +106,8 @@ class BookingBottomSheet extends StatelessWidget {
             initialSource: initialSource,
             initialDestination: initialDestination,
             initialStops: initialStops,
+            routeSource: routeSource,
+            routeDestination: routeDestination,
             isSearchingRoute: isSearchingRoute,
             routeDistance: routeDistance,
             routeDuration: routeDuration,

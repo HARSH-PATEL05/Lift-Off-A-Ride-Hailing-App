@@ -13,7 +13,7 @@ from app.db.models.user import User
 from app.db.models.vehicle import Vehicle
 from app.db.models.host_stat import HostStat
 
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user, get_optional_current_user
 
 from app.db.schemas.ride import (
     CommunityRideCardResponse,
@@ -24,8 +24,12 @@ from app.db.schemas.ride import (
     CommunityRidePreferencesResponse,
     CommunityRideOriginDestinationResponse,
     CommunityRideRouteLegResponse,
+    CommunityRideMatchCardResponse,
+    RideMatchRequest,
+    RouteMatchFilters,
     GeoPoint,
 )
+from app.services.route_matching_service import find_matching_rides, RideMatchResult
 
 
 router = APIRouter(
@@ -392,6 +396,28 @@ def _build_card_response(
     )
 
 
+def _build_match_card_response(
+    ride: Ride,
+    match_result: RideMatchResult,
+) -> CommunityRideMatchCardResponse:
+    """
+    Build a CommunityRideMatchCardResponse by augmenting the base card
+    with calculated route matching metadata.
+    """
+
+    base_card = _build_card_response(ride)
+    card_dict = base_card.model_dump()
+    card_dict.update({
+        "route_match_percentage": match_result.route_match_percentage,
+        "match_score": match_result.match_score,
+        "pickup_distance_meters": match_result.pickup_distance_meters,
+        "dropoff_distance_meters": match_result.dropoff_distance_meters,
+        "matched_sample_points": match_result.matched_sample_points,
+        "total_sample_points": match_result.total_sample_points,
+    })
+    return CommunityRideMatchCardResponse(**card_dict)
+
+
 def _build_detail_response(
     ride: Ride,
 ) -> CommunityRideDetailResponse:
@@ -516,7 +542,7 @@ def _community_ride_query():
 )
 def get_community_rides(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: Optional[User] = Depends(get_optional_current_user),
 
     vehicle_category: Optional[str] = Query(
         default=None,
@@ -609,7 +635,7 @@ def get_community_rides(
     # Community ownership boundary
     # ─────────────────────────────────────────────────────────────
 
-    if exclude_own_rides:
+    if exclude_own_rides and current_user is not None:
         query = query.where(
             Ride.host_user_id != current_user.id
         )
@@ -731,6 +757,61 @@ def get_community_rides(
     return [
         _build_card_response(ride)
         for ride in rides
+    ]
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# POST /community-rides/match
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+@router.post(
+    "/match",
+    response_model=list[CommunityRideMatchCardResponse],
+    summary="Match community rides by route and corridor",
+    description=(
+        "Finds and ranks community rides matching a traveller route. "
+        "Applies DB filtering, PostGIS coarse spatial corridor filtering, "
+        "direction checks, 500m traveller route sampling within 300m corridor, "
+        "and composite scoring."
+    ),
+)
+def match_community_rides(
+    payload: RideMatchRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_current_user),
+):
+    """
+    Match community rides by route and corridor.
+    """
+
+    if (
+        payload.source.latitude == payload.destination.latitude
+        and payload.source.longitude == payload.destination.longitude
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pickup and drop-off coordinates cannot be identical.",
+        )
+
+    matched_results = find_matching_rides(
+        db=db,
+        request=payload,
+        current_user=current_user,
+    )
+
+    # Synchronize ride lifecycle statuses
+    changed = False
+    for item in matched_results:
+        if _sync_ride_status(item.ride):
+            changed = True
+
+    if changed:
+        db.commit()
+
+    return [
+        _build_match_card_response(item.ride, item)
+        for item in matched_results
     ]
 
 

@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1048,3 +1048,142 @@ class CommunityRideDetailResponse(BaseModel):
     created_at: datetime
 
     updated_at: datetime
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# ROUTE MATCHING SCHEMAS
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+class RouteMatchFilters(BaseModel):
+    """
+    Filtering preferences for matching community rides.
+    """
+
+    departure_from: Optional[datetime] = None
+    departure_to: Optional[datetime] = None
+    vehicle_category: Optional[str] = None
+    vehicle_subtype: Optional[str] = None
+    women_only: bool = False
+    flexible_pickup: bool = False
+    allow_luggage: bool = False
+    allow_pets: bool = False
+    allow_music: bool = False
+    ac: bool = False
+    min_seats: int = Field(default=1, ge=1, le=100)
+    minimum_route_match_percentage: float = Field(default=50.0, ge=0.0, le=100.0)
+    exclude_own_rides: bool = True
+
+
+class RideMatchRequest(BaseModel):
+    """
+    Request payload to discover community rides matching a traveller route.
+    """
+
+    source: GeoPoint = Field(
+        ...,
+        description="Pickup location latitude and longitude.",
+    )
+
+    destination: GeoPoint = Field(
+        ...,
+        description="Drop-off location latitude and longitude.",
+    )
+
+    route_coordinates: list[GeoPoint] = Field(
+        ...,
+        min_length=2,
+        description="Complete decoded traveller route, minimum 2 points.",
+    )
+
+    filters: RouteMatchFilters = Field(
+        default_factory=RouteMatchFilters,
+        description="Filtering options for matching rides.",
+    )
+
+    limit: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+        description="Maximum number of candidate rides to return.",
+    )
+
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Offset for pagination.",
+    )
+
+    @model_validator(mode="after")
+    def validate_request_coordinates(self) -> "RideMatchRequest":
+        from app.services.geo_service import _validate_point
+        from shapely.geometry import LineString
+
+        _validate_point(self.source)
+        _validate_point(self.destination)
+
+        if (
+            self.source.latitude == self.destination.latitude
+            and self.source.longitude == self.destination.longitude
+        ):
+            raise ValueError(
+                "Pickup (source) and drop-off (destination) coordinates cannot be identical."
+            )
+
+        cleaned: list[GeoPoint] = []
+        for pt in self.route_coordinates:
+            _validate_point(pt)
+            if not cleaned or (
+                cleaned[-1].latitude != pt.latitude
+                or cleaned[-1].longitude != pt.longitude
+            ):
+                cleaned.append(pt)
+
+        if len(cleaned) < 2:
+            raise ValueError(
+                "route_coordinates must contain at least 2 distinct points."
+            )
+
+        line = LineString([(pt.longitude, pt.latitude) for pt in cleaned])
+        if line.is_empty or not line.is_valid:
+            raise ValueError("route_coordinates forms an invalid geometry.")
+
+        return self
+
+
+class CommunityRideMatchCardResponse(CommunityRideCardResponse):
+    """
+    Extends CommunityRideCardResponse so frontend clients get all normal
+    ride card fields plus route matching metadata.
+    """
+
+    match_score: float = Field(
+        ...,
+        ge=0.0,
+        le=100.0,
+        description="Composite match score (0 - 100) combining route overlap and curb distances.",
+    )
+
+    pickup_distance_meters: float = Field(
+        ...,
+        ge=0.0,
+        description="Distance from traveller pickup to projected host route point in meters.",
+    )
+
+    dropoff_distance_meters: float = Field(
+        ...,
+        ge=0.0,
+        description="Distance from traveller drop-off to projected host route point in meters.",
+    )
+
+    matched_sample_points: int = Field(
+        ...,
+        ge=0,
+        description="Count of traveller sample points that fell within host route corridor.",
+    )
+
+    total_sample_points: int = Field(
+        ...,
+        ge=0,
+        description="Total sample points generated along traveller route.",
+    )
