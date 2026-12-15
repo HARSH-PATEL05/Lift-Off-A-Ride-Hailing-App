@@ -529,6 +529,29 @@ def _community_ride_query():
 # ═════════════════════════════════════════════════════════════════════════════
 
 
+def _resolve_optional_db_user(
+    current_user: object | None,
+    db: Session,
+) -> Optional[User]:
+    """
+    Resolve an optional Supabase auth user (UUID `.id`) to the local `users` row
+    (integer `.id`). Returns `current_user` directly if it already has an integer ID.
+    """
+    if current_user is None:
+        return None
+
+    user_id = getattr(current_user, "id", None)
+    if isinstance(user_id, int):
+        return current_user  # Already a local User row
+
+    if user_id is None:
+        return None
+
+    return db.scalars(
+        select(User).where(User.supabase_user_id == str(user_id))
+    ).first()
+
+
 @router.get(
     "",
     response_model=list[CommunityRideCardResponse],
@@ -635,9 +658,11 @@ def get_community_rides(
     # Community ownership boundary
     # ─────────────────────────────────────────────────────────────
 
-    if exclude_own_rides and current_user is not None:
+    db_user = _resolve_optional_db_user(current_user, db)
+
+    if exclude_own_rides and db_user is not None:
         query = query.where(
-            Ride.host_user_id != current_user.id
+            Ride.host_user_id != db_user.id
         )
 
     # ─────────────────────────────────────────────────────────────
@@ -794,10 +819,12 @@ def match_community_rides(
             detail="Pickup and drop-off coordinates cannot be identical.",
         )
 
+    db_user = _resolve_optional_db_user(current_user, db)
+
     matched_results = find_matching_rides(
         db=db,
         request=payload,
-        current_user=current_user,
+        current_user=db_user,
     )
 
     # Synchronize ride lifecycle statuses
