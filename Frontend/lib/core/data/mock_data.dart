@@ -68,6 +68,7 @@ class CommunityRide {
   final bool isWomenOnly;
   final bool strictPassengerConsent;
   final List<String> preferences; // e.g., ["AC", "Luggage Allowed", "No Smoking"]
+  final String additionalNotes;
 
   const CommunityRide({
     required this.id,
@@ -86,6 +87,7 @@ class CommunityRide {
     this.isWomenOnly = false,
     this.strictPassengerConsent = true,
     this.preferences = const ['AC', 'Luggage Allowed', 'No Smoking'],
+    this.additionalNotes = '',
   });
 }
 

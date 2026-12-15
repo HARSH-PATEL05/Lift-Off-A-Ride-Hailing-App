@@ -391,6 +391,7 @@ def _build_card_response(
         allow_pets=ride.allow_pets,
         allow_music=ride.allow_music,
         flexible_pickup=ride.flexible_pickup,
+        additional_notes=ride.additional_notes or "",
 
         status=ride.status,
     )

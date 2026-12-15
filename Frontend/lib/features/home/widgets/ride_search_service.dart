@@ -177,6 +177,7 @@ class RideSearchService {
       isWomenOnly: json['is_women_only'] == true,
       strictPassengerConsent: true,
       preferences: preferences,
+      additionalNotes: (json['additional_notes'] as String?)?.trim() ?? '',
     );
   }
 

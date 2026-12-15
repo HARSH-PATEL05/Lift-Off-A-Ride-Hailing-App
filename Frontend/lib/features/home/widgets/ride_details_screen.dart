@@ -102,6 +102,19 @@ class RideDetailsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              if (ride.additionalNotes.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _section(
+                  title: 'Host Notes',
+                  child: Text(
+                    ride.additionalNotes,
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.midnightBlue,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

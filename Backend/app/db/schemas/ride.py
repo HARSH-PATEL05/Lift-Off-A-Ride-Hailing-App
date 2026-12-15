@@ -922,6 +922,11 @@ class CommunityRideCardResponse(BaseModel):
 
     flexible_pickup: bool = False
 
+    additional_notes: str = Field(
+        default="",
+        max_length=2000,
+    )
+
     # ─── Lifecycle ─────────────────────────────────────────────────────────
 
     status: str = Field(
