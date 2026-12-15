@@ -452,7 +452,7 @@ def find_matching_rides(
         )
 
         # ── Step A: Basic SQL Filtering (DB-Side) ───────────────────────────
-        stmt = stmt.where(Ride.status != "cancelled")
+        stmt = stmt.where(Ride.status.notin_(["cancelled", "completed"]))
         stmt = stmt.where(Ride.available_seats >= filters.min_seats)
 
         if filters.exclude_own_rides and current_user is not None:
@@ -541,7 +541,7 @@ def find_matching_rides(
                 selectinload(Ride.stops),
                 selectinload(Ride.route_legs),
             )
-            .where(Ride.status != "cancelled")
+            .where(Ride.status.notin_(["cancelled", "completed"]))
             .where(Ride.available_seats >= filters.min_seats)
         )
 
